@@ -1,7 +1,31 @@
 //init////////////////
 
-intermediaChart = new Firebase('https://flickering-fire-8187.firebaseio.com/');
+// Check if Fabric.js is loaded
+if (typeof fabric === 'undefined') {
+    console.error('Fabric.js is not loaded! Please check the script tag in index.html');
+    alert('Error: Fabric.js library is not loaded. Please refresh the page or check your internet connection.');
+} else {
+    console.log('Fabric.js loaded successfully');
+}
 
+// Initialize Firebase reference - optional, will work without Firebase
+let intermediaChartRef = null;
+let firebaseAvailable = false;
+
+// Check if Firebase is available
+if (window.firebaseDatabase && window.firebaseRef) {
+    try {
+        intermediaChartRef = window.firebaseRef(window.firebaseDatabase, 'intermediaChart');
+        firebaseAvailable = true;
+        console.log('Firebase is available and configured');
+    } catch (error) {
+        console.warn('Firebase configuration error:', error);
+        firebaseAvailable = false;
+    }
+} else {
+    console.log('Firebase not configured - running in local mode only');
+    firebaseAvailable = false;
+}
 
 // get width and height of window
 w = $("#canvas-div").width();
@@ -32,12 +56,32 @@ mainCircle = new fabric.Circle({
 
 // create the main intermedia title
 var intermediaTitle = new fabric.Text('Intermedia', { 
-  left: mainCircle.radius * 3,
-  top: 100,
+  left: mainCircle.left + (mainCircle.radius * 2.5), // Position relative to circle
+  top: mainCircle.top + (mainCircle.radius * 0.5), // Position relative to circle
   fontWeight: 'bold',
-  angle: 48,
+  angle: 118,
   selectable: false,
-  fontSize: mainCircle.radius / 8,
+  fontSize: mainCircle.radius / 8
+});
+
+// Add curved path to the title (keeping original position)
+var circleCenterX = mainCircle.left + mainCircle.radius;
+var circleCenterY = mainCircle.top + mainCircle.radius;
+var textRadius = mainCircle.radius + 20;
+
+// Create a simple arc path for curved text
+var curvedPath = new fabric.Path('M ' + (circleCenterX - textRadius) + ' ' + (circleCenterY - textRadius) + ' A ' + textRadius + ' ' + textRadius + ' 0 0 1 ' + (circleCenterX + textRadius) + ' ' + (circleCenterY - textRadius), {
+  fill: 'transparent',
+  stroke: 'transparent',
+  visible: false
+});
+
+// Apply the curved path to the title (keeping original position)
+intermediaTitle.set({
+  path: curvedPath,
+  pathSide: 'left',
+  pathStartOffset: 0.2,
+  pathEndOffset: 0.8
 });
 
 
@@ -57,7 +101,7 @@ function addCircle() {
   
      circle = new fabric.Circle({
 
-       originX:           'left',
+       originX:           'center',
        originY:           'center',
        radius:            mainCircle.radius / 6, 
        fill:              'transparent', 
@@ -70,17 +114,29 @@ function addCircle() {
        
      });  
 
-     label = new fabric.Text(labelText, {
-      
-      left:               10, //padding left from circle's originX 
-      top:                -25, //padding center from circle's originY
-      fontSize:           18,
-      hasRotatingPoint:   false, 
+          // Calculate the maximum width for text to fit within the circle
+     var circleDiameter = circle.radius * 2;
+     var textWidth = circleDiameter * 0.8; // Leave 10% margin on each side
+     
+     // Use fixed font size instead of scaling with circle size
+     var fontSize = 16; // Fixed font size that won't change when circle is resized
+
+     label = new fabric.Textbox(labelText, {
+       
+       originX:           'center',
+       originY:           'center',
+       fontSize:           fontSize,
+       hasRotatingPoint:   false,
+       textAlign:          'center',
+       width:              textWidth, // Set width to enable text wrapping
+       editable:           false, // Make it read-only
+       lockUniScaling:     true, // Prevent scaling
+       lockRotation:       true, // Prevent rotation
 
      });
 
-      // IText doesn't work well, especially attached to objects. Just set label value externally and Group for now.
-      circleLabelGroup = new fabric.Group([ circle, label ], {
+      // Create group with just the circle
+      circleLabelGroup = new fabric.Group([ circle ], {
           
         //set position of group on canvas
         left: 100,
@@ -91,40 +147,84 @@ function addCircle() {
 
   //add labeled circle group to the canvas
   canvas.add(circleLabelGroup);
+  
+  // Add the text separately so it doesn't scale with the circle
+  canvas.add(label);
+  
+  // Function to update text position to center of circle
+  function updateTextPosition() {
+    // Calculate the actual center of the circle
+    var circleCenterX = circleLabelGroup.left + (circle.radius * circleLabelGroup.scaleX);
+    var circleCenterY = circleLabelGroup.top + (circle.radius * circleLabelGroup.scaleY);
+    label.set({
+      left: circleCenterX,
+      top: circleCenterY
+    });
+  }
+  
+  // Initial positioning
+  updateTextPosition();
+  
+  // Update text position when circle moves or scales
+  circleLabelGroup.on('moving', updateTextPosition);
+  circleLabelGroup.on('scaling', updateTextPosition);
+  circleLabelGroup.on('modified', updateTextPosition);
 
   //get the local object as json
   var circleObj = circleLabelGroup.toObject();
-  //push the object to firebase and get its firebase ID
-  var circleObjId = intermediaChart.push(circleObj);
-  //set local name the same as remote name
-  circleLabelGroup.name = circleObjId.name();
+  
+  // Only try to save to Firebase if it's available
+  if (firebaseAvailable && intermediaChartRef) {
+    try {
+      //push the object to firebase and get its firebase ID
+      var newCircleRef = window.firebasePush(intermediaChartRef, circleObj);
+      //set local name the same as remote name
+      circleLabelGroup.name = newCircleRef.key;
+      console.log('Circle saved to Firebase with ID:', newCircleRef.key);
+    } catch (error) {
+      console.warn('Failed to save to Firebase:', error);
+      // Generate a local ID if Firebase fails
+      circleLabelGroup.name = 'local_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+    }
+  } else {
+    // Generate a local ID when Firebase is not available
+    circleLabelGroup.name = 'local_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+    console.log('Circle created locally with ID:', circleLabelGroup.name);
+  }
 
 } //end addCircle
 
 
   canvas.on('object:modified', function(object) {
     
-    //get the remote circle with the same name as the one modified locally
-    var firebaseCircle = intermediaChart.child(object.target.name); 
-    //get local object as json
-    var clientCircle = object.target.toObject();
-    //update remote values with local values
-    firebaseCircle.update({
+    // Only try to update Firebase if it's available
+    if (firebaseAvailable && intermediaChartRef) {
+      try {
+        //get the remote circle with the same name as the one modified locally
+        var firebaseCircleRef = window.firebaseChild(intermediaChartRef, object.target.name); 
+        //get local object as json
+        var clientCircle = object.target.toObject();
+        //update remote values with local values
+        window.firebaseUpdate(firebaseCircleRef, {
 
-      scaleX: clientCircle.scaleX,
-      scaleY: clientCircle.scaleY,
-      top:    clientCircle.top,
-      left:   clientCircle.left,
+          scaleX: clientCircle.scaleX,
+          scaleY: clientCircle.scaleY,
+          top:    clientCircle.top,
+          left:   clientCircle.left,
 
-    });
+        });
 
-    //access any child location's value
-    var textLabelUrl = 'https://flickering-fire-8187.firebaseio.com' + '/' + object.target.name + '/objects/1/text';    
-    var firebaseLabelText = new Firebase(textLabelUrl); 
-
-    firebaseLabelText.once('value', function(dataSnapshot) {
-      var labelText = dataSnapshot.val();
-      console.log(labelText);
-    }); 
+        //access any child location's value
+        var textLabelRef = window.firebaseChild(firebaseCircleRef, 'objects/1/text');    
+        window.firebaseOnValue(textLabelRef, function(dataSnapshot) {
+          var labelText = dataSnapshot.val();
+          console.log(labelText);
+        }, { onlyOnce: true });
+      } catch (error) {
+        console.warn('Failed to update Firebase:', error);
+      }
+    } else {
+      console.log('Object modified locally (Firebase not available)');
+    }
     
   });
