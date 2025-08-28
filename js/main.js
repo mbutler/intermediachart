@@ -228,3 +228,33 @@ function addCircle() {
     }
     
   });
+
+// Download chart as PNG
+function downloadChart() {
+  // Store the original background color
+  var originalBackground = canvas.backgroundColor;
+  
+  // Set white background for export
+  canvas.setBackgroundColor('white', function() {
+    // Get the canvas data URL as PNG
+    var dataURL = canvas.toDataURL({
+      format: 'png',
+      quality: 1
+    });
+    
+    // Create a temporary link element
+    var link = document.createElement('a');
+    link.download = 'intermedia-chart.png';
+    link.href = dataURL;
+    
+    // Trigger the download
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    
+    // Restore the original background color
+    canvas.setBackgroundColor(originalBackground);
+    
+    console.log('Chart downloaded as PNG with white background');
+  });
+}
