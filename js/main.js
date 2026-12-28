@@ -145,6 +145,9 @@ function addCircle() {
 
       }); // end circleLabelGroup
 
+  circleLabelGroup.label = label;
+  label.circleGroup = circleLabelGroup;
+
   //add labeled circle group to the canvas
   canvas.add(circleLabelGroup);
   
@@ -194,6 +197,31 @@ function addCircle() {
 
 } //end addCircle
 
+
+  $('#circleinput').on('keydown', function(event) {
+    if (event.key === 'Enter' || event.which === 13) {
+      event.preventDefault();
+      addCircle();
+    }
+  });
+
+  function syncInputFromSelection(event) {
+    var selected = (event && event.selected && event.selected[0]) || event.target;
+    if (!selected) {
+      return;
+    }
+    if (selected.label && typeof selected.label.text === 'string') {
+      $('#circleinput').val(selected.label.text);
+    } else if (typeof selected.text === 'string') {
+      $('#circleinput').val(selected.text);
+    }
+  }
+
+  canvas.on('selection:created', syncInputFromSelection);
+  canvas.on('selection:updated', syncInputFromSelection);
+  canvas.on('selection:cleared', function() {
+    $('#circleinput').val('');
+  });
 
   canvas.on('object:modified', function(object) {
     
